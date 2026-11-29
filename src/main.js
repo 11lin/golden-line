@@ -491,6 +491,7 @@ async function boot() {
   startLoop();
   await nextFrame();
   canvas.classList.add('shown');
+  document.getElementById('gl-loader')?.classList.add('gone');
   hud.show();
   readyResolve({ ms: Math.round(performance.now() - started) });
 
@@ -499,4 +500,4 @@ async function boot() {
   if (params.get('director') === '1') window.__ride.setDirector(true);
 }
 
-boot().catch((error) => { readyReject(error); showFailure(error); });
+boot().catch((error) => { document.getElementById('gl-loader')?.remove(); readyReject(error); showFailure(error); });
