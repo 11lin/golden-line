@@ -1,9 +1,9 @@
-// The five cinematic rigs. Each one knows when the world suits it (`fits`), where to send the train if it
-// does not (`place`), and how to move while it is on screen (`create(...).update`).
+// The five cinematic rigs and the driver's view. Each one knows when the world suits it (`fits`), where to send
+// the train if it does not (`place`), and how to move while it is on screen (`create(...).update`).
 // All positions are true world coordinates; the cameraman applies the floating origin.
 import * as THREE from 'three/webgpu';
 import { clamp, lerp, smoothstep, smootherstep } from '../core/math.js';
-import { CAMERA_COACH, COACH } from '../train/consist.js';
+import { CAMERA_COACH, COACH, RAIL_JOINT, VEHICLE_SPECS } from '../train/consist.js';
 import { TUNNEL_CROWN, MILE_QUARTER, POLE_SPACING } from '../world/config.js';
 import { hashFloat } from '../core/rng.js';
 
@@ -585,6 +585,45 @@ export function createShots({ world, consist }) {
     },
   };
 
+  // ---------------------------------------------------------------- the driver's view (C)
+  // The cab's front windows are two small dark ports, so the road is watched as drivers watched it: from the
+  // left side of the cab, head out past the side sheet, looking along the boiler. Locomotive frame: +x is the
+  // left, y is above the rail head, +z is forward. The eye is a standing man's height over the footplate, far
+  // enough out (0.4 m) to see past the cab front, well inside the nearest platform edge (2.35 m).
+  const CAB_EYE = [1.74, 3.18, -4.92];
+  const CAB_AIM = [0.9, 2.05, 6.0];
+  // metres from the front buffer to the driving axle under the cab: the one whose rail joints are felt
+  const CAB_AXLE = VEHICLE_SPECS.loco.length / 2 + 3.15;
+  const cab = {
+    id: 'cab', label: "Driver's cab", minTime: 8, maxTime: 10,
+    fits: () => true,
+    place: (c) => c.sFront,
+    create(c, rng) {
+      const seed = rng.range(0, 100);
+      return {
+        look: { yaw: 2.4, pitch: 0.7 },
+        update(ctx, dt, t, out) {
+          const pace = Math.min(1, ctx.speed / 18);
+          // a knock from each joint, in step with the clack: the same arc positions the sound uses
+          const past = (((ctx.sFront - CAB_AXLE) % RAIL_JOINT) + RAIL_JOINT) % RAIL_JOINT;
+          const since = past / Math.max(3, ctx.speed);
+          const knock = pace * Math.exp(-since / 0.13) * Math.sin(since * Math.PI * 12);
+          // the slow roll of the engine on its springs, and a fine tremor over it
+          const x = pace * (0.014 * noise.noise1(t * 0.85, seed) + 0.0025 * noise.noise1(t * 7.1, seed + 1));
+          const y = pace * (0.008 * noise.noise1(t * 1.35, seed + 2) + 0.0025 * noise.noise1(t * 10.7, seed + 3)) + 0.007 * knock
+            + 0.0015 * Math.sin(t * 1.7);
+          consist.localToWorld(0, CAB_EYE[0] + x, CAB_EYE[1] + y, CAB_EYE[2], out.position);
+          // the head steadies itself: the aim follows only part of what the body does
+          consist.localToWorld(0, CAB_AIM[0] + x * 0.4, CAB_AIM[1] + y * 0.4, CAB_AIM[2], out.target);
+          out.up.set(0, 1, 0).applyQuaternion(consist.vehicles[0].quaternion);
+          out.roll = pace * (0.0045 * noise.noise1(t * 0.7, seed + 4)) + 0.0012 * knock;
+          out.fov = 58;
+          out.near = 0.06;
+        },
+      };
+    },
+  };
+
   // ---------------------------------------------------------------- free inspection (tools only, no key)
   const inspect = {
     id: 'inspect', label: 'Inspect', minTime: 1e9, maxTime: 1e9,
@@ -639,5 +678,5 @@ export function createShots({ world, consist }) {
     return smoothstep(0, 34, Math.min(position.z - a, b - position.z));
   }
 
-  return { list: { drone, trackside, bridge, interior, tunnel, inspect }, insideTunnel, eye, lineClear };
+  return { list: { drone, trackside, bridge, interior, tunnel, cab, inspect }, insideTunnel, eye, lineClear };
 }

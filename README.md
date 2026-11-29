@@ -30,7 +30,7 @@ cuts between the cameras by itself with no interface.
 added during the build.
 
 It needs WebGPU, so use a current Chrome or Edge with a desktop GPU. It was built and measured on an
-RTX 4060. A loading screen stays up while the world is laid and the shaders compile, about 9 seconds
+RTX 4060. A loading screen stays up while the world is laid and the shaders compile, about 10 seconds
 on that card from a local copy. Browsers hold sound until your first click or key.
 
 ## Running it locally
@@ -57,7 +57,8 @@ pushed. The build fails if the page references an external script or stylesheet.
 
 | Key or action | What it does |
 |---|---|
-| **C** | Director mode: cuts between the cameras every few seconds, with no interface |
+| **C** | Driver's cab. Press again to go back to the drone view. A small hint on screen says which |
+| **D** | Director mode: cuts between the cameras every few seconds, with no interface |
 | **1** to **5** | Drone chase, trackside, viaduct, window seat, tunnel exit. Press again to recompose the shot |
 | Drag, or click to capture the mouse | Look around (manual mode) |
 | **W** / **S** | Faster / slower, from a standstill to 130 km/h. It cruises at 65 |
@@ -73,7 +74,7 @@ screen you can drag to look and use the two buttons, but changing camera or spee
 |---|---|
 | `director=1` | Starts in director mode |
 | `hud=0` | No interface |
-| `cam=hero` | Starts on a composed shot: `hero`, `drone`, `trackside`, `bridge`, `interior`, `tunnel`, `sunset`, `dusk` or `dusk-interior` |
+| `cam=hero` | Starts on a composed shot: `hero`, `drone`, `trackside`, `bridge`, `interior`, `tunnel`, `sunset`, `dusk`, `dusk-interior`, `cab` or `dusk-cab` |
 | `time=0..1` | Time of day to start at: 0 is golden hour, 1 is blue hour (default 0.1) |
 | `dayspeed=2` | Makes the day pass faster |
 
@@ -88,6 +89,10 @@ The brief called this the most important part.
 | 3 | Viaduct | Scouts 36 viewpoints across the valley for one that sees the span, with the train against sky and haze |
 | 4 | Window seat | Two compositions inside the furnished saloon, with the country sliding past |
 | 5 | Tunnel exit | Keyed to distance past the portal, so it holds at any speed. The exposure opens in the dark and closes in the sun |
+
+**C** adds the driver's view. The cab's front windows are two small ports, so the camera does what
+drivers did and leans out of the left side, looking along the boiler to the line ahead. It sways with
+the engine and bumps at each rail joint. Director mode does not use it.
 
 Director mode works like a film editor. It picks the next shot early, streams in that stretch of
 line if it is somewhere else, and cuts once it is ready (or after seven seconds at most). When a
@@ -251,7 +256,7 @@ src/
   vegetation/   GPU grass and wheat, trees and impostors, reeds
   water/        lakes, rivers, the planar mirror
   effects/      steam, birds, dust motes
-  camera/       the five cameras and the director
+  camera/       the five cameras, the driver's cab and the director
   audio/        the synthesised soundtrack
   ui/           controls and HUD
   capture/      frame-by-frame film capture

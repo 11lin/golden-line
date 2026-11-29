@@ -96,6 +96,8 @@ export function createCameraman({ camera, shots, streamer, world, seed = 11 }) {
   return {
     get director() { return director; },
     get shotId() { return rigId; },
+    /** The camera asked for: it differs from `shotId` only while the train is on its way to where it works. */
+    get targetId() { return pending?.id ?? rigId; },
     get rig() { return rig; },
     get cuts() { return cutCount; },
     get travelling() { return !!pending; },

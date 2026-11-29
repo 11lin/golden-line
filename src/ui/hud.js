@@ -95,8 +95,24 @@ const MARKUP = `
     <button type="button" class="gl-sound"></button>
   </nav>`;
 
-export function createHud({ enabled, world, read, topSpeed, trainLength, sound, onGesture }) {
+export function createHud({ enabled, world, read, inCab, topSpeed, trainLength, sound, onGesture }) {
   if (!enabled) return { update() {}, show() {}, setPhoto() {}, togglePhoto() {}, get photo() { return false; } };
+
+  // The way into the cab and out again. It stands apart from the rest of the HUD, which waits a moment
+  // before it fades in: this one is there from the first frame.
+  const cabKey = document.createElement('div');
+  cabKey.id = 'gl-cabkey';
+  cabKey.innerHTML = '<kbd>C</kbd><span></span>';
+  document.body.appendChild(cabKey);
+  const cabWords = cabKey.querySelector('span');
+  let cabShown = null;
+  function syncCabKey() {
+    const inside = inCab();
+    if (inside === cabShown) return;
+    cabShown = inside;
+    cabWords.textContent = inside ? 'back outside' : 'driver\'s cab';
+  }
+  syncCabKey();
 
   const root = document.createElement('div');
   root.id = 'gl-hud';
@@ -201,6 +217,7 @@ export function createHud({ enabled, world, read, topSpeed, trainLength, sound, 
 
   return {
     update(now) {
+      syncCabKey();   // every frame, so that it answers the key at once
       // Nothing is on screen in director or photo mode, so nothing is worked out.
       if (photo || now - last < 100 || document.body.classList.contains('director')) return;
       last = now;

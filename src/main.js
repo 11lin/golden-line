@@ -23,6 +23,7 @@ import { createShots } from './camera/shots.js';
 import { createCameraman } from './camera/cameraman.js';
 import { createControls } from './ui/controls.js';
 import { createHud } from './ui/hud.js';
+import { createLoader } from './ui/loader.js';
 import { createFilm } from './capture/film.js';
 import { clamp } from './core/math.js';
 
@@ -41,6 +42,7 @@ const OPENING = {
 };
 
 const log = (...args) => console.log('[ride]', ...args);
+const loader = createLoader();
 let readyResolve, readyReject;
 const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
 window.__ride = { ready };
@@ -58,6 +60,7 @@ function showFailure(error) {
 
 async function boot() {
   const started = performance.now();
+  await loader.stage('boiler');
   const renderer = await createRenderer({ trackTimestamp: params.has('perf') });
   const info = renderer.backend.device.adapterInfo;
   log(`adapter ${info?.vendor ?? 'unknown'} ${info?.architecture ?? ''}`);
@@ -76,6 +79,7 @@ async function boot() {
   }
   resize();
 
+  await loader.stage('survey');
   const textures = createNoiseTextures();
   const atmosphere = createAtmosphere({ renderer, scene, textures });
   const lighting = createLighting({ scene, camera, renderer, atmosphere });
@@ -106,6 +110,7 @@ async function boot() {
     ['structures', createStructures], ['train', createTrain], ['vegetation', createVegetation],
     ['water', createWater], ['effects', createEffects], ['audio', createAudio],
   ]) {
+    await loader.stage(name);
     const t0 = performance.now();
     modules[name] = (await factory(ctx)) || {};
     log(`${name} ready in ${(performance.now() - t0).toFixed(0)} ms`);
@@ -247,6 +252,7 @@ async function boot() {
   /** Compile and draw every material variant once behind the black screen, so nothing hitches later. */
   async function warmUp() {
     await post.scenePass.compileAsync(renderer);
+    await loader.stage('frames');
     for (const m of moduleList) m.warmup?.(true);
     const saved = [];
     scene.traverse((o) => {
@@ -263,6 +269,7 @@ async function boot() {
     await renderer.backend.device.queue.onSubmittedWorkDone();
   }
 
+  await loader.stage('world');
   {
     const z = track.zOfS(state.sFront);
     consist.update(state.sFront, 0, state.speed);
@@ -275,6 +282,7 @@ async function boot() {
     step(0);
     state.envDirty = true;
     step(1 / 60);
+    await loader.stage('shaders');
     await warmUp();
     step(1 / 60);
   }
@@ -319,6 +327,11 @@ async function boot() {
     hud: HUD,
     onGesture: () => audio.start?.(),
     onSelect: (id) => cameraman.select(camContext(), id),
+    onCab: () => {
+      const into = cameraman.targetId !== 'cab';
+      cameraman.select(camContext(), into ? 'cab' : 'drone');
+      return into;
+    },
     onDirector: () => cameraman.setDirector(camContext(), !cameraman.director),
     onMute: () => audio.toggleMute?.() ?? false,
     onLook: (dx, dy) => cameraman.addLook(dx, dy),
@@ -337,6 +350,7 @@ async function boot() {
       t: tod.t, stars: tod.params.stars, sFront: state.sFront, speed: state.speed,
       valley: world.terrain.biomeAt(track.zOfS(state.sFront)).viaduct,
     }),
+    inCab: () => cameraman.targetId === 'cab',
     sound: {
       state() {
         const d = audio.debug?.();
@@ -479,19 +493,23 @@ async function boot() {
     sunset: { shot: 'drone', time: 0.36, at: 3, ...OPENING, lat0: 19.5, lat1: 18, up0: 3.5, up1: 3.2, fov: 34, place: [0.665, 0.5, 0.66, 0.51], base: START_Z },
     dusk: { shot: 'trackside', time: 0.7, at: 'pass', seed: 12, base: 4300 },
     'dusk-interior': { shot: 'interior', time: 0.74, at: 2.5, seed: 3, variant: 1, side: 1, bay: 3 },
+    cab: { shot: 'cab', time: 0.12, at: 2, seed: 3 },
+    'dusk-cab': { shot: 'cab', time: 0.72, at: 2, seed: 3 },
     motion: { shot: 'trackside', time: 0.12, at: 'pass', seed: 4, base: 1500 },
   };
   window.__ride.presets = PRESETS;
   Object.assign(window.__worldTaste, {
-    cameras:['hero', 'drone', 'trackside', 'bridge', 'interior', 'tunnel', 'sunset', 'dusk', 'dusk-interior', 'motion'],
+    cameras:['hero', 'drone', 'trackside', 'bridge', 'interior', 'tunnel', 'sunset', 'dusk', 'dusk-interior', 'cab', 'dusk-cab', 'motion'],
     setCamera: (name) => window.__ride.compose({ ...PRESETS[name] }),
     setTimeScale: (s) => { state.timeScale = s; },
   });
 
+  window.__ride.loadTimes = loader.times;
+  await loader.arrive();
   startLoop();
   await nextFrame();
   canvas.classList.add('shown');
-  document.getElementById('gl-loader')?.classList.add('gone');
+  loader.reveal();
   hud.show();
   readyResolve({ ms: Math.round(performance.now() - started) });
 
@@ -500,4 +518,4 @@ async function boot() {
   if (params.get('director') === '1') window.__ride.setDirector(true);
 }
 
-boot().catch((error) => { document.getElementById('gl-loader')?.remove(); readyReject(error); showFailure(error); });
+boot().catch((error) => { loader.remove(); readyReject(error); showFailure(error); });

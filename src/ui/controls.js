@@ -1,10 +1,10 @@
 // Keyboard, mouse, touch, and the short on-screen label. Director mode and ?hud=0 show nothing at all.
-const HINT = 'C director · 1–5 cameras · drag to look · W / S speed · H photo mode · M sound · ? shows this again';
+const HINT = 'C driver\'s cab · D director · 1–5 cameras · drag to look · W / S speed · H photo mode · M sound · ? shows this again';
 const SHOT_KEYS = { Digit1: 'drone', Digit2: 'trackside', Digit3: 'bridge', Digit4: 'interior', Digit5: 'tunnel' };
 const SHOT_NAMES = { drone: '1  Drone', trackside: '2  Trackside', bridge: '3  Viaduct', interior: '4  Window seat', tunnel: '5  Tunnel exit' };
 const CLICK_SLOP = 6;   // pixels a press may wander and still count as a click or a tap
 
-export function createControls({ element, hud, onGesture, onSelect, onDirector, onMute, onLook, isDirector, isPhoto, onPhoto, onLeavePhoto }) {
+export function createControls({ element, hud, onGesture, onSelect, onCab, onDirector, onMute, onLook, isDirector, isPhoto, onPhoto, onLeavePhoto }) {
   const held = new Set();
   let dragging = false;
   let dragged = 0;
@@ -43,7 +43,9 @@ export function createControls({ element, hud, onGesture, onSelect, onDirector, 
     onGesture();
     if (e.code === 'KeyW' || e.code === 'KeyS') { held.add(e.code); return; }
     if (e.repeat) return;
-    if (e.code === 'KeyC') { onLeavePhoto?.(); onDirector(); syncDirector(); if (!isDirector()) reveal('Manual'); }
+    // C goes into the driver's cab, and from the cab back out to the drone. `onCab` says where it is headed.
+    if (e.code === 'KeyC') { onLeavePhoto?.(); const into = onCab(); syncDirector(); reveal(into ? 'Driver\'s cab' : SHOT_NAMES.drone); }
+    else if (e.code === 'KeyD') { onLeavePhoto?.(); onDirector(); syncDirector(); if (!isDirector()) reveal('Manual'); }
     else if (e.code === 'KeyH') { if (!isDirector()) { root.classList.remove('show'); onPhoto?.(); } }
     else if (e.code === 'Escape') onLeavePhoto?.();
     else if (e.key === '?') reveal('Controls', 6, true);
