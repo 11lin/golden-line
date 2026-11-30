@@ -143,7 +143,7 @@ page.on('console', (m) => {
 });
 page.on('pageerror', (e) => problems.push(String(e.message || e)));
 page.on('crash', () => bye(1, 'the page crashed'));
-await page.goto(`${pathToFileURL(HTML).href}?hud=0`, { waitUntil: 'load', timeout: 90000 });
+await page.goto(`${pathToFileURL(HTML).href}?hud=0${process.platform === 'win32' ? '' : '&readback=1'}`, { waitUntil: 'load', timeout: 90000 });
 await assertGPU(page);
 await page.evaluate(() => window.__ride.ready);
 const presets = await page.evaluate(() => window.__ride.presets);

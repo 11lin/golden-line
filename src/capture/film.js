@@ -18,6 +18,9 @@ export function createFilm({ renderer, post, world, camera, cameraman, streamer,
   let job = null;
   let picture = null, pictureContext = null, master = null, masterContext = null;
 
+  // `?readback=1` (set by render-video.mjs off Windows): read frames from the GPU instead of the canvas.
+  const READBACK = typeof location !== 'undefined' && new URLSearchParams(location.search).get('readback') === '1';
+
   /** One animation frame does at most one ride frame, so three's once-per-frame passes stay in step. */
   function tick() {
     if (!job) return;
@@ -29,6 +32,19 @@ export function createFilm({ renderer, post, world, camera, cameraman, streamer,
       nodeFrame.deltaTime = current.dt;
       render();
       // The canvas must be read in the same task that drew it.
+      if (READBACK && (current.picture || current.master)) {
+        // Headless Chromium on Linux composites in software and hands back a black WebGPU canvas, so copy the
+        // swap-chain texture straight into a mappable buffer before it is presented. next() unpacks it.
+        const device = renderer.backend.device;
+        const texture = renderer.domElement.getContext('webgpu').getCurrentTexture();
+        const w = texture.width, h = texture.height, bpr = Math.ceil((w * 4) / 256) * 256;
+        const buffer = device.createBuffer({ size: bpr * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const encoder = device.createCommandEncoder();
+        encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: bpr }, [w, h]);
+        device.queue.submit([encoder.finish()]);
+        current.resolve({ buffer, w, h, bpr, bgra: texture.format.startsWith('bgra') });
+        return;
+      }
       if (current.picture) pictureContext.drawImage(renderer.domElement, 0, 0, picture.width, picture.height);
       if (current.master) masterContext.drawImage(renderer.domElement, 0, 0);
       current.resolve();
@@ -89,7 +105,20 @@ export function createFilm({ renderer, post, world, camera, cameraman, streamer,
     /** The next picture. The first frame of a take is drawn without advancing; `still` also returns it at full size. */
     async next({ first = false, still = false } = {}) {
       const dt = first ? 0 : 1 / 60;
-      await draw(dt, { picture: true, master: still });
+      const rb = await draw(dt, { picture: true, master: still });
+      if (rb) {
+        await rb.buffer.mapAsync(GPUMapMode.READ);
+        const src = new Uint8Array(rb.buffer.getMappedRange());
+        const img = new ImageData(rb.w, rb.h), dst = img.data;
+        for (let y = 0; y < rb.h; y++) {
+          const so = y * rb.bpr, d0 = y * rb.w * 4;
+          if (rb.bgra) for (let x = 0; x < rb.w * 4; x += 4) { dst[d0 + x] = src[so + x + 2]; dst[d0 + x + 1] = src[so + x + 1]; dst[d0 + x + 2] = src[so + x]; dst[d0 + x + 3] = 255; }
+          else { dst.set(src.subarray(so, so + rb.w * 4), d0); for (let x = 3; x < rb.w * 4; x += 4) dst[d0 + x] = 255; }
+        }
+        rb.buffer.unmap(); rb.buffer.destroy();
+        masterContext.putImageData(img, 0, 0);
+        pictureContext.drawImage(master, 0, 0, picture.width, picture.height);
+      }
       const state_ = record(1 / 60);
       const png = await base64(await picture.convertToBlob({ type: 'image/png' }));
       const full = still ? await base64(await master.convertToBlob({ type: 'image/png' })) : null;
